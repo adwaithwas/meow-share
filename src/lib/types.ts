@@ -5,7 +5,7 @@
 
 export interface SessionUserDto {
   id: string;
-  email: string;
+  username: string;
   name: string;
 }
 

@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "meow-share",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "3d9cc1bd-41ec-4b95-bf43-e791739ecba6",
       "migrations_dir": "migrations"
     }
   ],

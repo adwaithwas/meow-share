@@ -2,7 +2,11 @@ import { applyD1Migrations, env, SELF } from "cloudflare:test";
 
 export const BASE = "http://example.com";
 export const BOOTSTRAP_SECRET = "test-bootstrap-secret";
-export const OWNER = { email: "owner@example.com", password: "owner-pass-12345" };
+export const OWNER = {
+  email: "owner@example.com",
+  username: "owner",
+  password: "owner-pass-12345",
+};
 
 export interface ApiResult<T = unknown> {
   status: number;
@@ -96,7 +100,7 @@ export async function bootstrapAndSignIn(): Promise<void> {
   const b = await api<{ ok?: boolean }>(
     "POST",
     "/api/bootstrap",
-    { email: OWNER.email, password: OWNER.password },
+    { email: OWNER.email, username: OWNER.username, password: OWNER.password },
     { "x-bootstrap-secret": BOOTSTRAP_SECRET },
   );
   if (b.status !== 201 && b.status !== 409) {
@@ -104,10 +108,15 @@ export async function bootstrapAndSignIn(): Promise<void> {
   }
 
   if (cookies.length) return;
-  const s = await api("POST", "/api/auth/sign-in/email", {
-    email: OWNER.email,
-    password: OWNER.password,
-  });
+  // Username + password is the supported login path. A distinct client IP
+  // per file keeps Better Auth's per-IP sign-in rate limit (3 / 10 s) from
+  // bleeding across isolated test files.
+  const s = await api(
+    "POST",
+    "/api/auth/sign-in/username",
+    { username: OWNER.username, password: OWNER.password },
+    { "cf-connecting-ip": `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` },
+  );
   if (s.status >= 300) {
     throw new Error(`sign-in failed (${s.status}): ${JSON.stringify(s.body)}`);
   }

@@ -189,9 +189,9 @@ export function Shell() {
             <div className="flex items-center justify-between border-t border-zinc-800/80 px-4 py-3">
               <span
                 className="truncate text-xs text-zinc-500"
-                title={session.data?.user.email ?? ""}
+                title={session.data?.user.username ?? session.data?.user.name ?? ""}
               >
-                {session.data?.user.email ?? ""}
+                {session.data?.user.username ?? session.data?.user.name ?? ""}
               </span>
               <button
                 onClick={signOut}

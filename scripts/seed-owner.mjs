@@ -6,8 +6,9 @@
  *   1. `npm run dev` (in another terminal)
  *   2. `npm run seed:owner`
  *
- * Reads OWNER_EMAIL / OWNER_PASSWORD / BOOTSTRAP_SECRET / API_BASE from the
- * environment or from .dev.vars (loaded automatically when present).
+ * Reads OWNER_EMAIL / OWNER_USERNAME / OWNER_PASSWORD / BOOTSTRAP_SECRET /
+ * API_BASE from the environment or from .dev.vars (loaded automatically
+ * when present).
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -29,6 +30,7 @@ function loadDevVars() {
 const vars = { ...loadDevVars(), ...process.env };
 const base = vars.API_BASE ?? "http://localhost:5173";
 const email = vars.OWNER_EMAIL;
+const username = vars.OWNER_USERNAME ?? "owner";
 const password = vars.OWNER_PASSWORD ?? "meowmeow-owner-2026";
 const secret = vars.BOOTSTRAP_SECRET;
 
@@ -43,12 +45,12 @@ const res = await fetch(`${base}/api/bootstrap`, {
     "content-type": "application/json",
     "x-bootstrap-secret": secret,
   },
-  body: JSON.stringify({ email, password }),
+  body: JSON.stringify({ email, username, password }),
 });
 
 const text = await res.text();
 if (res.ok) {
-  console.log(`Owner provisioned: ${email} (password: ${password})`);
+  console.log(`Owner provisioned — username: ${username} (password: ${password})`);
   console.log("Sign in at " + base);
 } else {
   console.error(`Bootstrap failed (${res.status}): ${text}`);

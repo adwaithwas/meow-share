@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { username } from "better-auth/plugins";
 import type { WorkerEnv } from "./env";
 import { createDb } from "./db";
 import { schema } from "./db/schema";
@@ -26,6 +27,10 @@ export function createAuth(env: WorkerEnv) {
       disableSignUp: true,
       minPasswordLength: 10,
     },
+    // Username + password is the user-facing login. The plugin adds
+    // POST /api/auth/sign-in/username; the internal email column stays
+    // required by Better Auth but is never used to sign in.
+    plugins: [username({ displayUsername: false })],
     rateLimit: {
       enabled: true,
     },

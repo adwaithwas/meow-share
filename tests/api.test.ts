@@ -60,7 +60,11 @@ describe("session & bootstrap", () => {
     const res = await api<ErrorBody>(
       "POST",
       "/api/bootstrap",
-      { email: "owner@example.com", password: "long-enough-pass" },
+      {
+        username: "secondowner",
+        email: "owner@example.com",
+        password: "long-enough-pass",
+      },
       { "x-bootstrap-secret": "test-bootstrap-secret" },
     );
     expect(res.status).toBe(409);

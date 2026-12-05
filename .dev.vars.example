@@ -10,6 +10,8 @@ BETTER_AUTH_URL=http://localhost:5173
 # The single owner account. Sign-up is only allowed for this email
 # while the user table is empty; afterwards registration is closed.
 OWNER_EMAIL=owner@example.com
+# User-facing login name (3-30 chars: letters, digits, "_", ".").
+OWNER_USERNAME=owner
 
 # One-time bootstrap secret required by POST /api/bootstrap (and
 # scripts/seed-owner.mjs). Generate with: openssl rand -hex 32

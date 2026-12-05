@@ -6,7 +6,10 @@ import { badRequest, unauthorized } from "./errors";
 
 export interface SessionUser {
   id: string;
+  /** Internal Better Auth email — never exposed to clients. */
   email: string;
+  /** User-facing login name (Username plugin), when set. */
+  username: string | null;
   name: string;
 }
 
@@ -48,6 +51,7 @@ export async function requireUser(ctx: BareCtx): Promise<Ctx> {
     user: {
       id: result.user.id,
       email: result.user.email,
+      username: (result.user as { username?: string | null }).username ?? null,
       name: result.user.name,
     },
   };

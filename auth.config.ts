@@ -7,6 +7,7 @@
  * sync with that file.
  */
 import { betterAuth } from "better-auth";
+import { username } from "better-auth/plugins";
 
 export const auth = betterAuth({
   emailAndPassword: {
@@ -14,6 +15,7 @@ export const auth = betterAuth({
     disableSignUp: true,
     minPasswordLength: 10,
   },
+  plugins: [username({ displayUsername: false })],
   rateLimit: {
     enabled: true,
   },
