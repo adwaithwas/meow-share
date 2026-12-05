@@ -6,6 +6,7 @@ import {
   Folder,
   Pencil,
   Play,
+  Share2,
   Trash2,
   FileAudio,
 } from "lucide-react";
@@ -21,9 +22,11 @@ function confirmError(err: unknown, fallback: string) {
 export function FolderRow({
   folder,
   onChanged,
+  onShare,
 }: {
   folder: FolderDTO;
   onChanged: () => void;
+  onShare?: (folder: FolderDTO) => void;
 }) {
   const navigate = useNavigate();
 
@@ -67,6 +70,15 @@ export function FolderRow({
         className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
         onClick={(e) => e.stopPropagation()}
       >
+        {onShare && (
+          <button
+            onClick={() => onShare(folder)}
+            title="Share"
+            className="rounded p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-violet-400"
+          >
+            <Share2 className="size-3.5" />
+          </button>
+        )}
         <button
           onClick={rename}
           title="Rename"

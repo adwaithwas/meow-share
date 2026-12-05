@@ -3,10 +3,14 @@ import type {
   AuthorizeDownloadsResponse,
   FileDTO,
   FolderDTO,
+  FolderShareInput,
   ListResponse,
   PlaybackResponse,
   ProjectDTO,
   SearchResponse,
+  ShareDto,
+  ShareDtoMinted,
+  ShareMintResponse,
   StorageStats,
   TrashResponse,
   UploadCompleteResponse,
@@ -85,14 +89,44 @@ export const api = {
     request<{ ok: boolean }>("DELETE", `/api/projects/${id}`),
 
   // folders
-  createFolder: (name: string, target: Target) =>
-    request<{ folder: FolderDTO }>("POST", "/api/folders", { name, ...target }),
+  createFolder: (name: string, target: Target, share?: FolderShareInput) =>
+    request<{ folder: FolderDTO; share?: ShareDtoMinted }>("POST", "/api/folders", {
+      name,
+      ...target,
+      ...(share ? { share } : {}),
+    }),
   updateFolder: (
     id: string,
     patch: { name?: string; projectId?: string | null; folderId?: string | null },
   ) => request<{ folder: FolderDTO }>("PATCH", `/api/folders/${id}`, patch),
   deleteFolder: (id: string) =>
     request<{ ok: boolean }>("DELETE", `/api/folders/${id}`),
+
+  // folder sharing (owner)
+  getShare: (folderId: string) =>
+    request<{ share: ShareDto | null }>("GET", `/api/folders/${folderId}/share`),
+  setShare: (
+    folderId: string,
+    patch: { enabled?: boolean; allowDownloads?: boolean },
+  ) => request<ShareMintResponse>("PUT", `/api/folders/${folderId}/share`, patch),
+  setSharePassword: (folderId: string, password: string | null) =>
+    request<{ share: ShareDto | null }>(
+      "POST",
+      `/api/folders/${folderId}/share/password`,
+      { password },
+    ),
+  revokeShare: (folderId: string) =>
+    request<{ share: ShareDto | null }>(
+      "POST",
+      `/api/folders/${folderId}/share/revoke`,
+      {},
+    ),
+  regenerateShare: (folderId: string) =>
+    request<ShareMintResponse>(
+      "POST",
+      `/api/folders/${folderId}/share/regenerate`,
+      {},
+    ),
 
   // files & listing
   list: (projectId?: string | null, folderId?: string | null) => {

@@ -141,3 +141,33 @@ export interface AuthorizeDownloadsResponse {
 export interface ApiErrorBody {
   error: { code: string; message: string };
 }
+
+// ---------------------------------------------------------------------------
+// Folder sharing (owner management)
+// ---------------------------------------------------------------------------
+
+/** Server-side share settings — the raw token is never included. */
+export interface ShareDto {
+  enabled: boolean;
+  active: boolean;
+  hasPassword: boolean;
+  allowDownloads: boolean;
+  revoked: boolean;
+  updatedAt: number;
+}
+
+/** Responses that can carry a freshly minted raw token (returned once). */
+export interface ShareMintResponse {
+  share: ShareDto;
+  token?: string;
+  url?: string;
+}
+
+/** Create-folder response: share settings + mint fields flattened into one object. */
+export type ShareDtoMinted = ShareDto & { token?: string; url?: string };
+
+export interface FolderShareInput {
+  enabled?: boolean;
+  password?: string;
+  allowDownloads?: boolean;
+}

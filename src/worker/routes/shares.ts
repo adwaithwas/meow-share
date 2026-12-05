@@ -368,7 +368,7 @@ export const shareInfoHandler: BareHandler = async (ctx, _request, params) => {
   const owner = await ownerIdentity(ctx);
   const isOwner = Boolean(owner && owner.id === share.ownerId);
   return json({
-    folder: { name: folder.name },
+    folder: { id: folder.id, name: folder.name },
     passwordRequired: Boolean(share.passwordHash) && !isOwner,
     unlocked:
       !share.passwordHash || isOwner || (await hasReadAccess(ctx, share)),

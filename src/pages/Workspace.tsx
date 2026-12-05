@@ -9,9 +9,11 @@ import {
   Upload,
 } from "lucide-react";
 import { api } from "../lib/api";
-import type { ListResponse } from "../lib/types";
+import type { FolderDTO, ListResponse } from "../lib/types";
 import { EmptyState, FileRow, FolderRow } from "../components/rows";
 import { useUploads } from "../components/Uploads";
+import { NewFolderDialog } from "../components/NewFolderDialog";
+import { ShareDialog } from "../components/ShareDialog";
 import { downloadContainer } from "../lib/zip";
 import { toTracks, usePlayer } from "../state/player";
 
@@ -19,6 +21,12 @@ function sortByName<T extends { name: string }>(items: T[]): T[] {
   return [...items].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
   );
+}
+
+interface ShareTarget {
+  folderId: string;
+  folderName: string;
+  mint?: { token: string; url?: string };
 }
 
 export default function Workspace() {
@@ -29,10 +37,11 @@ export default function Workspace() {
 
   const [data, setData] = useState<ListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(() => {
@@ -55,23 +64,6 @@ export default function Workspace() {
     window.addEventListener("meow:workspace-changed", onChange);
     return () => window.removeEventListener("meow:workspace-changed", onChange);
   }, [reload]);
-
-  async function newFolder() {
-    const name = window.prompt("Folder name");
-    if (!name?.trim()) return;
-    setBusy(true);
-    try {
-      await api.createFolder(name.trim(), {
-        projectId: projectId ?? null,
-        folderId: folderId ?? null,
-      });
-      reload();
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Could not create folder.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function uploadFiles(files: FileList | File[]) {
     enqueue(files, { projectId: projectId ?? null, folderId: folderId ?? null });
@@ -218,9 +210,8 @@ export default function Workspace() {
         )}
 
         <button
-          onClick={newFolder}
-          disabled={busy}
-          className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-50"
+          onClick={() => setNewFolderOpen(true)}
+          className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-zinc-100"
         >
           <FolderPlus className="size-3.5" />
           New folder
@@ -276,7 +267,14 @@ export default function Workspace() {
 
       <div className="space-y-0.5">
         {folders.map((folder) => (
-          <FolderRow key={folder.id} folder={folder} onChanged={reload} />
+          <FolderRow
+            key={folder.id}
+            folder={folder}
+            onChanged={reload}
+            onShare={(f: FolderDTO) =>
+              setShareTarget({ folderId: f.id, folderName: f.name })
+            }
+          />
         ))}
         {files.map((file, i) => (
           <FileRow
@@ -308,6 +306,39 @@ export default function Workspace() {
             sorted by name
           </span>
         </div>
+      )}
+
+      {/* New folder (with optional share settings) */}
+      {newFolderOpen && (
+        <NewFolderDialog
+          target={{
+            projectId: projectId ?? null,
+            folderId: folderId ?? null,
+          }}
+          onClose={() => setNewFolderOpen(false)}
+          onCreated={(created) => {
+            setNewFolderOpen(false);
+            reload();
+            if (created.mint) {
+              // Open the share dialog with the one-time link front and centre.
+              setShareTarget({
+                folderId: created.folderId,
+                folderName: created.folderName,
+                mint: created.mint,
+              });
+            }
+          }}
+        />
+      )}
+
+      {/* Folder sharing */}
+      {shareTarget && (
+        <ShareDialog
+          folderId={shareTarget.folderId}
+          folderName={shareTarget.folderName}
+          initialMint={shareTarget.mint}
+          onClose={() => setShareTarget(null)}
+        />
       )}
     </div>
   );
