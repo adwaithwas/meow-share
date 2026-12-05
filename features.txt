@@ -1,0 +1,9 @@
+main features:
+    1. file upload/download: can upload individual files or multiple files and folders.
+    2. short link sharing: can be shared in projects and folder.
+    3. file encryption: a password to enter any project/ fodler link we share. folder and projects can have their own passwords which can be entered when creating and could be changes later seamlessly.
+    4. song titles, cover art, etc can always be changed later, with the song titles history visible for eevry track with info like date when changed etc.
+    5. audio files can also be updated with older versions avaiable to check if we want to so that we can also traqck and compare updates made to the demo versions and see how much song has evolved, with option to delete history versions specificly if we want to instead of deletting songs completeley.
+    6. deleting song will automaticlaly every history of it as well.
+    7. main page with fodler etc as home page as well.
+    8. completely free backend usable for every devices like mobile phones, desktop, etc.

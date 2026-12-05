@@ -1,0 +1,27 @@
+# Copy to .dev.vars for local development. Never commit real values.
+
+# Better Auth session signing secret (>= 32 chars, high entropy).
+# Generate with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+
+# Base URL of the app (local dev default).
+BETTER_AUTH_URL=http://localhost:5173
+
+# The single owner account. Sign-up is only allowed for this email
+# while the user table is empty; afterwards registration is closed.
+OWNER_EMAIL=owner@example.com
+
+# One-time bootstrap secret required by POST /api/bootstrap (and
+# scripts/seed-owner.mjs). Generate with: openssl rand -hex 32
+BOOTSTRAP_SECRET=replace-with-a-long-random-hex-secret
+
+# Cloudflare account id (needed to build the R2 S3 endpoint for presigned URLs).
+CF_ACCOUNT_ID=
+
+# R2 API token with Object Read & Write on the app bucket
+# (Cloudflare dashboard -> R2 -> Manage R2 API Tokens).
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+
+# Optional: conservative storage ceiling in bytes (defaults to 8 GiB).
+# STORAGE_CEILING_BYTES=8589934592
