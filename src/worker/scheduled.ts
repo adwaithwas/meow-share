@@ -1,8 +1,9 @@
 import { and, eq, inArray, lt } from "drizzle-orm";
 import type { WorkerEnv } from "./env";
 import { createDb } from "./db";
-import { uploadIntents } from "./db/schema";
+import { shareSessions, uploadIntents } from "./db/schema";
 import { R2Service } from "./services/r2";
+import { cleanupExpiredRateLimits } from "./services/rateLimit";
 import { COMPLETED_INTENT_RETENTION_MS } from "./services/workspace";
 
 /**
@@ -10,6 +11,9 @@ import { COMPLETED_INTENT_RETENTION_MS } from "./services/workspace";
  *  1. Abort expired pending upload intents (releases quota, removes partial
  *     multipart uploads / stray single-shot objects).
  *  2. Purge completed/aborted intent rows older than the retention window.
+ *  3. Delete expired visitor share grants (they also die on password change
+ *     or revocation, but never linger past expiry).
+ *  4. Delete expired durable rate-limit windows.
  *
  * R2 itself also deletes incomplete multipart uploads after ~7 days, so this
  * is an optimization and the safety net for single-shot objects, not the only
@@ -62,6 +66,20 @@ export async function runCleanup(env: WorkerEnv): Promise<void> {
       );
   } catch (err) {
     console.error("Cleanup: intent retention purge failed:", err);
+  }
+
+  try {
+    await db
+      .delete(shareSessions)
+      .where(lt(shareSessions.expiresAt, new Date(now)));
+  } catch (err) {
+    console.error("Cleanup: share session purge failed:", err);
+  }
+
+  try {
+    await cleanupExpiredRateLimits(db);
+  } catch (err) {
+    console.error("Cleanup: rate limit purge failed:", err);
   }
 }
 

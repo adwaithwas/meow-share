@@ -36,6 +36,28 @@ import {
   playbackHandler,
   streamHandler,
 } from "./routes/uploads";
+import {
+  getShareHandler,
+  putShareHandler,
+  regenerateShareHandler,
+  revokeShareHandler,
+  setSharePasswordHandler,
+  shareAuthorizeHandler,
+  shareInfoHandler,
+  shareListHandler,
+  sharePlaybackHandler,
+  shareStreamHandler,
+  shareUnlockHandler,
+} from "./routes/shares";
+import {
+  checkRateLimit,
+  clientIp,
+  OWNER_SIGNIN_LIMIT,
+  pseudonymizeIp,
+  rateLimitedResponse,
+  recordRateLimitFailure,
+  resetRateLimit,
+} from "./services/rateLimit";
 
 const router = new Router();
 
@@ -52,6 +74,25 @@ router.delete("/api/projects/:id", true, deleteProjectHandler);
 router.post("/api/folders", true, createFolderHandler);
 router.patch("/api/folders/:id", true, updateFolderHandler);
 router.delete("/api/folders/:id", true, deleteFolderHandler);
+
+// Folder sharing — owner management (session required)
+router.get("/api/folders/:id/share", true, getShareHandler);
+router.put("/api/folders/:id/share", true, putShareHandler);
+router.post("/api/folders/:id/share/password", true, setSharePasswordHandler);
+router.post("/api/folders/:id/share/revoke", true, revokeShareHandler);
+router.post(
+  "/api/folders/:id/share/regenerate",
+  true,
+  regenerateShareHandler,
+);
+
+// Folder sharing — anonymous visitors (share token, no owner session)
+router.get("/api/share/:token", false, shareInfoHandler);
+router.post("/api/share/:token/unlock", false, shareUnlockHandler);
+router.get("/api/share/:token/list", false, shareListHandler);
+router.post("/api/share/:token/playback", false, sharePlaybackHandler);
+router.get("/api/share/:token/stream/:fileId", false, shareStreamHandler);
+router.post("/api/share/:token/authorize", false, shareAuthorizeHandler);
 
 // Files & workspace views
 router.get("/api/list", true, listHandler);
@@ -77,24 +118,68 @@ router.post("/api/trash/restore", true, restoreHandler);
 router.delete("/api/trash/:type/:id", true, purgeHandler);
 router.get("/api/storage", true, storageHandler);
 
+/**
+ * Security headers for every public share response: unlisted links must not
+ * be indexed or referrer-leaked, and share data is never cached.
+ */
+function applyShareSecurityHeaders(res: Response): Response {
+  const headers = new Headers(res.headers);
+  headers.set("x-robots-tag", "noindex, nofollow, noarchive");
+  headers.set("referrer-policy", "no-referrer");
+  headers.set("cache-control", "no-store");
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
+
+/**
+ * Durable owner sign-in limiting: D1-backed, keyed by an HMAC of the
+ * client IP (raw addresses never stored). Failures are counted; a
+ * successful sign-in clears the bucket.
+ */
+async function handleSignInRateLimit(
+  env: WorkerEnv,
+  request: Request,
+  signIn: () => Promise<Response>,
+): Promise<Response> {
+  const ipId = await pseudonymizeIp(env, clientIp(request));
+  const bucket = `owner-signin:${ipId}`;
+  const check = await checkRateLimit(env, bucket, OWNER_SIGNIN_LIMIT);
+  if (!check.allowed) return rateLimitedResponse(check.retryAfterSec);
+  const res = await signIn();
+  if (res.status === 200) {
+    await resetRateLimit(env, bucket);
+  } else if (res.status >= 400) {
+    await recordRateLimitFailure(env, bucket);
+  }
+  return res;
+}
+
 async function handleApi(
   env: WorkerEnv,
   request: Request,
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (url.pathname.startsWith("/api/auth/")) {
-    try {
-      const ctx = createBareCtx(env, request);
-      return await ctx.auth.handler(request);
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  let res: Response;
   try {
-    return await router.handle(env, request);
+    if (url.pathname.startsWith("/api/auth/")) {
+      const ctx = createBareCtx(env, request);
+      const signInCall = () => ctx.auth.handler(request);
+      res = url.pathname.startsWith("/api/auth/sign-in/")
+        ? await handleSignInRateLimit(env, request, signInCall)
+        : await signInCall();
+    } else {
+      res = await router.handle(env, request);
+    }
   } catch (err) {
-    return errorResponse(err);
+    res = errorResponse(err);
   }
+  if (url.pathname.startsWith("/api/share/")) {
+    return applyShareSecurityHeaders(res);
+  }
+  return res;
 }
 
 export default {

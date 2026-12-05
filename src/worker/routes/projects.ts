@@ -1,8 +1,10 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
 import { readBody } from "../context";
 import { badRequest } from "../errors";
-import { files, folders, projects } from "../db/schema";
+import { files, folders, folderShares, projects } from "../db/schema";
 import { json, type Handler } from "../router";
+import { randomToken, sha256Hex } from "../services/tokens";
 import {
   folderSubtreeIds,
   getFolderRow,
@@ -108,7 +110,52 @@ export const createFolderHandler: Handler = async (ctx, request) => {
     .from(folders)
     .where(eq(folders.id, id))
     .limit(1);
-  return json({ folder: toFolderDto(row, 0) }, { status: 201 });
+
+  // Optional share configuration at creation time (password-protected or
+  // open link). The raw token is returned exactly once, here.
+  let share: Record<string, unknown> | null = null;
+  if (body.share) {
+    const wantsEnabled = body.share.enabled !== false;
+    const raw = wantsEnabled ? randomToken() : null;
+    const now2 = new Date();
+    await ctx.db.insert(folderShares).values({
+      id: crypto.randomUUID(),
+      folderId: id,
+      ownerId: ctx.user.id,
+      tokenHash: raw ? await sha256Hex(raw) : null,
+      enabled: wantsEnabled,
+      passwordHash: body.share.password
+        ? await hashPassword(body.share.password)
+        : null,
+      passwordUpdatedAt: body.share.password ? now2 : null,
+      allowDownloads: body.share.allowDownloads ?? false,
+      createdAt: now2,
+      updatedAt: now2,
+    });
+    const [created] = await ctx.db
+      .select()
+      .from(folderShares)
+      .where(eq(folderShares.folderId, id))
+      .limit(1);
+    if (created) {
+      share = {
+        enabled: created.enabled,
+        active: Boolean(created.tokenHash && created.enabled && !created.revokedAt),
+        hasPassword: Boolean(created.passwordHash),
+        allowDownloads: created.allowDownloads,
+        revoked: Boolean(created.revokedAt),
+        updatedAt: created.updatedAt.getTime(),
+      };
+      if (raw) {
+        share.token = raw;
+        share.url = `${ctx.env.BETTER_AUTH_URL.replace(/\/+$/, "")}/s/${raw}`;
+      }
+    }
+  }
+
+  const payload: Record<string, unknown> = { folder: toFolderDto(row, 0) };
+  if (share) payload.share = share;
+  return json(payload, { status: 201 });
 };
 
 export const updateFolderHandler: Handler = async (ctx, request, params) => {

@@ -46,6 +46,9 @@ export class Router {
   post(pattern: string, auth: boolean, handler: Handler | BareHandler) {
     return this.add("POST", pattern, auth, handler);
   }
+  put(pattern: string, auth: boolean, handler: Handler | BareHandler) {
+    return this.add("PUT", pattern, auth, handler);
+  }
   patch(pattern: string, auth: boolean, handler: Handler | BareHandler) {
     return this.add("PATCH", pattern, auth, handler);
   }

@@ -5,6 +5,13 @@ const nullableId = z.string().min(1).max(64).nullable();
 
 export const nameField = z.string().min(1).max(255);
 
+/** Optional share configuration accepted when creating a folder. */
+export const folderShareInputSchema = z.object({
+  enabled: z.boolean().optional(),
+  password: z.string().min(10).max(128).optional(),
+  allowDownloads: z.boolean().optional(),
+});
+
 export const createProjectSchema = z.object({
   name: nameField,
   description: z.string().max(2000).optional(),
@@ -23,6 +30,7 @@ export const createFolderSchema = z.object({
   name: nameField,
   projectId: nullableId.optional(),
   folderId: nullableId.optional(),
+  share: folderShareInputSchema.optional(),
 });
 
 export const updateFolderSchema = z
@@ -108,3 +116,36 @@ export const bootstrapSchema = z.object({
   password: z.string().min(10).max(128),
   name: z.string().min(1).max(100).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Folder sharing (Phase B)
+// ---------------------------------------------------------------------------
+
+export const shareSettingsSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    allowDownloads: z.boolean().optional(),
+  })
+  .refine((v) => v.enabled !== undefined || v.allowDownloads !== undefined, {
+    message: "Nothing to update.",
+  });
+
+export const sharePasswordSchema = z.object({
+  // null removes password protection entirely.
+  password: z.string().min(10).max(128).nullable(),
+});
+
+export const unlockSchema = z.object({
+  password: z.string().min(1).max(128),
+});
+
+export const sharePlaybackSchema = z.object({ fileId: id });
+
+export const shareAuthorizeSchema = z
+  .object({
+    fileIds: z.array(id).max(2000).optional(),
+    folderId: nullableId.optional(),
+  })
+  .refine((v) => v.fileIds !== undefined || v.folderId !== undefined, {
+    message: "Specify files or a folder.",
+  });

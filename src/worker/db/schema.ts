@@ -264,6 +264,78 @@ export const uploadIntents = sqliteTable(
   ],
 );
 
+/**
+ * Folder share settings. One row per shared folder. `tokenHash` stores only
+ * the SHA-256 of the raw share token (returned exactly once at generation);
+ * NULL means no active link (not yet issued, or revoked).
+ */
+export const folderShares = sqliteTable(
+  "folder_shares",
+  {
+    id: text("id").primaryKey(),
+    folderId: text("folder_id")
+      .notNull()
+      .references(() => folders.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash"),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    passwordHash: text("password_hash"),
+    passwordUpdatedAt: integer("password_updated_at", {
+      mode: "timestamp_ms",
+    }),
+    allowDownloads: integer("allow_downloads", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("folder_shares_folder_idx").on(table.folderId),
+    uniqueIndex("folder_shares_token_idx").on(table.tokenHash),
+  ],
+);
+
+/**
+ * Password-unlocked visitor grants. The cookie carries an opaque random
+ * token; only its SHA-256 is stored. Scoped to a single share so password
+ * changes and revocation can invalidate every grant at once.
+ */
+export const shareSessions = sqliteTable(
+  "share_sessions",
+  {
+    id: text("id").primaryKey(),
+    shareId: text("share_id")
+      .notNull()
+      .references(() => folderShares.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    unlockedAt: integer("unlocked_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    uniqueIndex("share_sessions_token_idx").on(table.tokenHash),
+    index("share_sessions_share_idx").on(table.shareId, table.expiresAt),
+    index("share_sessions_expiry_idx").on(table.expiresAt),
+  ],
+);
+
+/**
+ * Durable attempt counters (owner sign-in, share unlock). Keys embed an
+ * HMAC of the client IP so raw addresses are never stored.
+ */
+export const rateLimits = sqliteTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    windowStart: integer("window_start").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [index("rate_limits_window_idx").on(table.windowStart)],
+);
+
 // ---------------------------------------------------------------------------
 // Relations (used by drizzle `with` queries where helpful)
 // ---------------------------------------------------------------------------
@@ -336,4 +408,7 @@ export const schema = {
   files,
   fileMetadata,
   uploadIntents,
+  folderShares,
+  shareSessions,
+  rateLimits,
 };

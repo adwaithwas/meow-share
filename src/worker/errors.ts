@@ -16,8 +16,8 @@ export const badRequest = (message: string, code = "BAD_REQUEST") =>
   new ApiError(400, code, message);
 export const unauthorized = (message = "Sign in required.") =>
   new ApiError(401, "UNAUTHORIZED", message);
-export const forbidden = (message = "Not allowed.") =>
-  new ApiError(403, "FORBIDDEN", message);
+export const forbidden = (message = "Not allowed.", code = "FORBIDDEN") =>
+  new ApiError(403, code, message);
 export const notFound = (message = "Not found.") =>
   new ApiError(404, "NOT_FOUND", message);
 export const conflict = (message: string, code = "CONFLICT") =>

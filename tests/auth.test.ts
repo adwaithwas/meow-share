@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
 import {
   api,
   bootstrapAndSignIn,
@@ -154,5 +155,90 @@ describe("private workspace access", () => {
     // Better Auth treats sign-out without a session as a no-op success;
     // the important part is that no workspace data is returned.
     expect(res.status).toBeLessThan(500);
+  });
+});
+
+describe("case-insensitive username identity", () => {
+  it("signs in with an uppercase username", async () => {
+    const res = await api<SignInBody>(
+      "POST",
+      "/api/auth/sign-in/username",
+      { username: OWNER.username.toUpperCase(), password: OWNER.password },
+      { "cf-connecting-ip": nextIp() },
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTruthy();
+    // Normalization folds the stored identity back to lowercase.
+    expect(res.body.user?.username).toBe(OWNER.username);
+  });
+
+  it("reports usernames case-insensitively as taken", async () => {
+    const res = await raw<{ available: boolean }>(
+      "POST",
+      "/api/auth/is-username-available",
+      { username: OWNER.username.toUpperCase() },
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.available).toBe(false);
+  });
+
+  it("enforces case-insensitive uniqueness at the database level", async () => {
+    let violated = false;
+    try {
+      await env.DB.prepare(
+        "INSERT INTO user (id, name, email, username) VALUES (?, ?, ?, ?)",
+      )
+        .bind(crypto.randomUUID(), "Case Test", "case-test@example.com", "OWNER")
+        .run();
+    } catch {
+      violated = true;
+    }
+    expect(violated).toBe(true);
+    // Nothing was written.
+    const row = await env.DB.prepare(
+      "SELECT id FROM user WHERE email = ?",
+    )
+      .bind("case-test@example.com")
+      .first();
+    expect(row).toBeNull();
+  });
+});
+
+describe("durable owner sign-in rate limiting", () => {
+  it("returns 429 with Retry-After after 10 failed attempts from one IP", async () => {
+    const ip = "10.77.0.1";
+    // Ten failures fill the durable window (Better Auth's own in-memory
+    // 3/10s limiter may answer some of these with its own 429 — either
+    // way the durable counter advances).
+    for (let i = 0; i < 10; i++) {
+      const res = await api<{ error?: { code?: string } }>(
+        "POST",
+        "/api/auth/sign-in/username",
+        { username: OWNER.username, password: "wrong-password-x" },
+        { "cf-connecting-ip": ip },
+      );
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(res.status).toBeLessThan(500);
+    }
+    // The 11th attempt hits the durable bucket before touching Better Auth.
+    const blocked = await api<{ error: { code: string; message: string } }>(
+      "POST",
+      "/api/auth/sign-in/username",
+      { username: OWNER.username, password: OWNER.password },
+      { "cf-connecting-ip": ip },
+    );
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe("RATE_LIMITED");
+    expect(blocked.body.error.message).toMatch(/too many/i);
+
+    // A different IP is unaffected.
+    const other = await api<SignInBody>(
+      "POST",
+      "/api/auth/sign-in/username",
+      { username: OWNER.username, password: OWNER.password },
+      { "cf-connecting-ip": nextIp() },
+    );
+    expect(other.status).toBe(200);
+    expect(other.body.token).toBeTruthy();
   });
 });

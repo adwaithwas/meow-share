@@ -84,6 +84,11 @@ export async function fetchWithSession(
   return SELF.fetch(BASE + path, { ...init, headers });
 }
 
+/** Current owner-session cookies (for owner-bypass assertions). */
+export function currentCookies(): string {
+  return cookies.join("; ");
+}
+
 export async function migrate(): Promise<void> {
   const raw = (env as unknown as { TEST_MIGRATIONS?: string }).TEST_MIGRATIONS;
   if (!raw) throw new Error("TEST_MIGRATIONS binding missing");
@@ -100,7 +105,13 @@ export async function bootstrapAndSignIn(): Promise<void> {
   const b = await api<{ ok?: boolean }>(
     "POST",
     "/api/bootstrap",
-    { email: OWNER.email, username: OWNER.username, password: OWNER.password },
+    // Deliberately mixed case: bootstrap must normalize to lowercase so the
+    // stored username matches the Username plugin's sign-in normalization.
+    {
+      email: OWNER.email,
+      username: "Owner",
+      password: OWNER.password,
+    },
     { "x-bootstrap-secret": BOOTSTRAP_SECRET },
   );
   if (b.status !== 201 && b.status !== 409) {
