@@ -27,3 +27,7 @@ R2_SECRET_ACCESS_KEY=
 
 # Optional: conservative storage ceiling in bytes (defaults to 8 GiB).
 # STORAGE_CEILING_BYTES=8589934592
+
+# AES-256-GCM key for owner-recoverable share links (base64 of 32 bytes).
+# Generate with: openssl rand -base64 32
+SHARE_TOKEN_KEY=replace-with-base64-of-32-random-bytes

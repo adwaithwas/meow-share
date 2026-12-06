@@ -1,0 +1,12 @@
+-- Owner-visible share links.
+--
+-- token_encrypted stores AES-256-GCM(iv || ciphertext) of the raw share
+-- token, base64-encoded, keyed by the SHARE_TOKEN_KEY secret. token_hash
+-- remains the only lookup key used by public requests; the ciphertext is
+-- never sent to anonymous callers and is decrypted only for the
+-- authenticated owner (GET /api/folders/:id/share).
+--
+-- NULL = share minted before this migration (token unrecoverable). The
+-- owner UI offers a one-time regeneration; the existing public link keeps
+-- working until then.
+ALTER TABLE folder_shares ADD COLUMN token_encrypted TEXT;

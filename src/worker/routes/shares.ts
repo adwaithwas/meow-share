@@ -21,6 +21,7 @@ import {
   SHARE_UNLOCK_LIMIT,
 } from "../services/rateLimit";
 import { randomToken, sha256Hex } from "../services/tokens";
+import { decryptShareToken, encryptShareToken } from "../services/shareCrypto";
 import { getFolderRow } from "../services/workspace";
 import {
   shareAuthorizeSchema,
@@ -47,6 +48,7 @@ function shareDto(row: ShareRow) {
   return {
     enabled: row.enabled,
     active: Boolean(row.tokenHash && row.enabled && !row.revokedAt),
+    hasToken: Boolean(row.tokenHash),
     hasPassword: Boolean(row.passwordHash),
     allowDownloads: row.allowDownloads,
     revoked: Boolean(row.revokedAt),
@@ -73,7 +75,15 @@ async function getShareForRow(
 export const getShareHandler: Handler = async (ctx, _request, params) => {
   const folder = await getFolderRow(ctx, params.id);
   const share = await getShareForRow(ctx, folder.id);
-  return json({ share: share ? shareDto(share) : null });
+  // Owner-only recovery of the live URL: decrypts the stored ciphertext.
+  // null url = no token, or a legacy row minted before recovery existed.
+  const raw = share?.tokenHash
+    ? await decryptShareToken(ctx.env, share.tokenEncrypted)
+    : null;
+  return json({
+    share: share ? shareDto(share) : null,
+    url: raw ? shareUrl(ctx.env, raw) : null,
+  });
 };
 
 export const putShareHandler: Handler = async (ctx, request, params) => {
@@ -97,6 +107,7 @@ export const putShareHandler: Handler = async (ctx, request, params) => {
       folderId: folder.id,
       ownerId: ctx.user.id,
       tokenHash: await sha256Hex(freshToken),
+      tokenEncrypted: await encryptShareToken(ctx.env, freshToken),
       enabled: true,
       allowDownloads: body.allowDownloads ?? false,
       createdAt: now,
@@ -112,11 +123,14 @@ export const putShareHandler: Handler = async (ctx, request, params) => {
       updates.allowDownloads = body.allowDownloads;
     }
     // Enabling a share that has no live token (revoked, or never linked)
-    // mints one now, so PUT-enable always returns a working link.
+    // mints one now, so PUT-enable always returns a working link. An
+    // existing token is never rotated here (password/enable updates below
+    // keep tokenHash and tokenEncrypted untouched).
     const enabling = body.enabled === true && !share.tokenHash;
     if (enabling) {
       freshToken = randomToken();
       updates.tokenHash = await sha256Hex(freshToken);
+      updates.tokenEncrypted = await encryptShareToken(ctx.env, freshToken);
       updates.revokedAt = null;
     }
     await ctx.db
@@ -150,6 +164,8 @@ export const setSharePasswordHandler: Handler = async (
     );
   }
   const now = new Date();
+  // Password changes only touch password fields: tokenHash/tokenEncrypted
+  // are deliberately left alone so the share URL never rotates here.
   await ctx.db
     .update(folderShares)
     .set({
@@ -173,7 +189,7 @@ export const revokeShareHandler: Handler = async (ctx, _request, params) => {
   const now = new Date();
   await ctx.db
     .update(folderShares)
-    .set({ tokenHash: null, revokedAt: now, updatedAt: now })
+    .set({ tokenHash: null, tokenEncrypted: null, revokedAt: now, updatedAt: now })
     .where(eq(folderShares.id, share.id));
   await ctx.db
     .delete(shareSessions)
@@ -196,6 +212,7 @@ export const regenerateShareHandler: Handler = async (
     .update(folderShares)
     .set({
       tokenHash: await sha256Hex(raw),
+      tokenEncrypted: await encryptShareToken(ctx.env, raw),
       revokedAt: null,
       updatedAt: now,
     })

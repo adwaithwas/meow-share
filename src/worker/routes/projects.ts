@@ -5,6 +5,7 @@ import { badRequest } from "../errors";
 import { files, folders, folderShares, projects } from "../db/schema";
 import { json, type Handler } from "../router";
 import { randomToken, sha256Hex } from "../services/tokens";
+import { encryptShareToken } from "../services/shareCrypto";
 import {
   folderSubtreeIds,
   getFolderRow,
@@ -123,6 +124,7 @@ export const createFolderHandler: Handler = async (ctx, request) => {
       folderId: id,
       ownerId: ctx.user.id,
       tokenHash: raw ? await sha256Hex(raw) : null,
+      tokenEncrypted: raw ? await encryptShareToken(ctx.env, raw) : null,
       enabled: wantsEnabled,
       passwordHash: body.share.password
         ? await hashPassword(body.share.password)
@@ -141,6 +143,7 @@ export const createFolderHandler: Handler = async (ctx, request) => {
       share = {
         enabled: created.enabled,
         active: Boolean(created.tokenHash && created.enabled && !created.revokedAt),
+        hasToken: Boolean(created.tokenHash),
         hasPassword: Boolean(created.passwordHash),
         allowDownloads: created.allowDownloads,
         revoked: Boolean(created.revokedAt),

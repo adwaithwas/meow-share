@@ -25,4 +25,10 @@ export interface WorkerEnv extends Env {
   R2_BUCKET_NAME?: string;
   /** Optional storage ceiling override, in bytes. Defaults to 8 GiB. */
   STORAGE_CEILING_BYTES?: string;
+  /**
+   * AES-256-GCM key (base64 of 32 bytes, or 64 hex chars) protecting the
+   * owner-recoverable copy of share tokens (`token_encrypted`). Missing key
+   * = new shares cannot be enabled; existing ciphertext decrypts to null.
+   */
+  SHARE_TOKEN_KEY?: string;
 }

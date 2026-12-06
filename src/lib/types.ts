@@ -150,6 +150,8 @@ export interface ApiErrorBody {
 export interface ShareDto {
   enabled: boolean;
   active: boolean;
+  /** A live link token exists (needed to distinguish setup vs. disabled). */
+  hasToken: boolean;
   hasPassword: boolean;
   allowDownloads: boolean;
   revoked: boolean;

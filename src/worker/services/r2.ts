@@ -165,25 +165,101 @@ export class R2Service {
     }
   }
 
+  /**
+   * Object size via the S3 API (same endpoint the browser PUTs to).
+   * Returns null on 404; throws on other failures. Bounded so a stuck
+   * endpoint cannot hang completion verification.
+   */
+  async headSize(key: string): Promise<number | null> {
+    const url = `${this.endpoint}/${this.bucket}/${encodeKey(key)}`;
+    try {
+      const res = await this.client.fetch(url, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        throw this.r2Error("head object", res.status, `status ${res.status}`);
+      }
+      const size = Number(res.headers.get("content-length"));
+      if (!Number.isFinite(size)) {
+        throw this.r2Error("head object", res.status, "missing content-length");
+      }
+      return size;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      console.error("R2 head object failed:", err);
+      throw new ApiError(502, "STORAGE_ERROR", "Storage operation failed (head object).");
+    }
+  }
+
+  /**
+   * Best-effort object delete through the S3 API. Used alongside the
+   * binding delete so local-dev uploads (presigned to real R2) are cleaned
+   * up too. Never throws: absence/failure is acceptable for cleanup.
+   */
+  async deleteObject(key: string): Promise<void> {
+    const url = `${this.endpoint}/${this.bucket}/${encodeKey(key)}`;
+    try {
+      const res = await this.client.fetch(url, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok && res.status !== 404) {
+        const text = await res.text();
+        console.error(`R2 delete object failed (${res.status}):`, text.slice(0, 500));
+      }
+    } catch (err) {
+      console.error("R2 delete object failed:", err);
+    }
+  }
+
   private r2Error(op: string, status: number, detail: string): ApiError {
     console.error(`R2 ${op} failed (${status}):`, detail.slice(0, 500));
     return new ApiError(502, "STORAGE_ERROR", `Storage operation failed (${op}).`);
   }
 }
 
-/** Verify an object exists and has the expected size (R2 binding). */
+/**
+ * Verify an object exists and has the expected size.
+ *
+ * Binding first (fast path — matches production, where the presigned PUT
+ * and the binding share one bucket). On a binding miss the check falls back
+ * to the S3 API, because in local dev the browser PUTs to real R2 while the
+ * BUCKET binding is an isolated emulation — a miss there does not mean the
+ * upload failed. Fail closed: missing/unequal size is always an error, and
+ * an unconfigured R2 (no credentials) surfaces as R2_NOT_CONFIGURED rather
+ * than a misleading 404.
+ */
 export async function headObject(
   env: WorkerEnv,
   key: string,
   expectedSize: number,
 ): Promise<void> {
-  const obj = await env.BUCKET.head(key);
-  if (!obj) throw notFound("Uploaded object not found in storage.");
-  if (obj.size !== expectedSize) {
+  let size: number | null = null;
+  try {
+    const obj = await env.BUCKET.head(key);
+    if (obj) size = obj.size;
+  } catch (err) {
+    console.error("R2 binding head failed, falling back to S3:", err);
+  }
+  if (size === null) {
+    let s3Size: number | null;
+    try {
+      const r2 = new R2Service(env); // throws R2_NOT_CONFIGURED when unconfigured
+      s3Size = await r2.headSize(key);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "R2_NOT_CONFIGURED") throw err;
+      throw notFound("Uploaded object not found in storage.");
+    }
+    if (s3Size === null) throw notFound("Uploaded object not found in storage.");
+    size = s3Size;
+  }
+  if (size !== expectedSize) {
     throw new ApiError(
       409,
       "SIZE_MISMATCH",
-      `Uploaded object size (${obj.size}) does not match the expected size (${expectedSize}).`,
+      `Uploaded object size (${size}) does not match the expected size (${expectedSize}).`,
     );
   }
 }

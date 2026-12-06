@@ -18,6 +18,7 @@ export default defineConfig({
           R2_ACCESS_KEY_ID: "test-access-key",
           R2_SECRET_ACCESS_KEY: "test-secret-key",
           CF_ACCOUNT_ID: "00000000000000000000000000000000",
+          SHARE_TOKEN_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
           TEST_MIGRATIONS: JSON.stringify(migrations),
         },
       },

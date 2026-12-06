@@ -34,15 +34,27 @@ export async function runCleanup(env: WorkerEnv): Promise<void> {
     );
 
   for (const intent of expired) {
-    try {
-      const r2 = new R2Service(env);
-      if (intent.mode === "multipart" && intent.multipartId) {
+    if (intent.mode === "multipart" && intent.multipartId) {
+      try {
+        const r2 = new R2Service(env);
         await r2.abortMultipart(intent.objectKey, intent.multipartId);
-      } else if (intent.mode === "single") {
-        await env.BUCKET.delete(intent.objectKey);
+      } catch (err) {
+        console.error(`Cleanup: intent ${intent.id} R2 abort failed:`, err);
       }
-    } catch (err) {
-      console.error(`Cleanup: intent ${intent.id} R2 abort failed:`, err);
+    } else if (intent.mode === "single") {
+      // Browser PUTs go to real R2 (presigned), the binding is a separate
+      // store in local dev — clear both, best-effort each.
+      try {
+        const r2 = new R2Service(env);
+        await r2.deleteObject(intent.objectKey);
+      } catch (err) {
+        console.error(`Cleanup: intent ${intent.id} S3 delete failed:`, err);
+      }
+      try {
+        await env.BUCKET.delete(intent.objectKey);
+      } catch (err) {
+        console.error(`Cleanup: intent ${intent.id} binding delete failed:`, err);
+      }
     }
     try {
       await db

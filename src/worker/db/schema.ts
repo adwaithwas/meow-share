@@ -267,7 +267,9 @@ export const uploadIntents = sqliteTable(
 /**
  * Folder share settings. One row per shared folder. `tokenHash` stores only
  * the SHA-256 of the raw share token (returned exactly once at generation);
- * NULL means no active link (not yet issued, or revoked).
+ * NULL means no active link (not yet issued, or revoked). `tokenEncrypted`
+ * is the owner-recoverable AES-256-GCM copy of the same token (never sent
+ * to public callers); NULL for rows minted before recovery existed.
  */
 export const folderShares = sqliteTable(
   "folder_shares",
@@ -280,6 +282,7 @@ export const folderShares = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash"),
+    tokenEncrypted: text("token_encrypted"),
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     passwordHash: text("password_hash"),
     passwordUpdatedAt: integer("password_updated_at", {

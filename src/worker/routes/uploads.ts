@@ -103,15 +103,27 @@ async function abortIntentInternal(
   ctx: Ctx,
   row: IntentRow,
 ): Promise<void> {
-  try {
-    const r2 = new R2Service(ctx.env);
-    if (row.mode === "multipart" && row.multipartId) {
+  if (row.mode === "multipart" && row.multipartId) {
+    try {
+      const r2 = new R2Service(ctx.env);
       await r2.abortMultipart(row.objectKey, row.multipartId);
-    } else if (row.mode === "single") {
-      await ctx.env.BUCKET.delete(row.objectKey);
+    } catch (err) {
+      console.error("Intent cleanup failed:", err);
     }
-  } catch (err) {
-    console.error("Intent cleanup failed:", err);
+  } else if (row.mode === "single") {
+    // Browser PUTs go to real R2 (presigned), the binding is a separate
+    // store in local dev — clear both, best-effort each.
+    try {
+      const r2 = new R2Service(ctx.env);
+      await r2.deleteObject(row.objectKey);
+    } catch (err) {
+      console.error("Intent cleanup S3 delete failed:", err);
+    }
+    try {
+      await ctx.env.BUCKET.delete(row.objectKey);
+    } catch (err) {
+      console.error("Intent cleanup binding delete failed:", err);
+    }
   }
   await ctx.db
     .update(uploadIntents)

@@ -203,14 +203,16 @@ describe("folder sharing (Phase B)", () => {
       expect(openToken).toBeTruthy();
     });
 
-    it("never returns the token from GET settings", async () => {
+    it("never returns a raw token field from GET settings", async () => {
       const res = await api<Record<string, unknown>>(
         "GET",
         `/api/folders/${openFolderId}/share`,
       );
       expect(res.status).toBe(200);
+      // No raw-token field, ever — but the owner can recover the URL.
       expect("token" in res.body).toBe(false);
-      expect("url" in res.body).toBe(false);
+      expect(typeof res.body.url).toBe("string");
+      expect(String(res.body.url).endsWith(`/s/${openToken}`)).toBe(true);
       expect("token" in (res.body.share as object)).toBe(false);
     });
 

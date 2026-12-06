@@ -104,7 +104,10 @@ export const api = {
 
   // folder sharing (owner)
   getShare: (folderId: string) =>
-    request<{ share: ShareDto | null }>("GET", `/api/folders/${folderId}/share`),
+    request<{ share: ShareDto | null; url: string | null }>(
+      "GET",
+      `/api/folders/${folderId}/share`,
+    ),
   setShare: (
     folderId: string,
     patch: { enabled?: boolean; allowDownloads?: boolean },
