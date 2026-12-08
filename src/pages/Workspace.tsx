@@ -14,6 +14,7 @@ import { EmptyState, FileRow, FolderRow } from "../components/rows";
 import { useUploads } from "../components/Uploads";
 import { NewFolderDialog } from "../components/NewFolderDialog";
 import { ShareDialog } from "../components/ShareDialog";
+import { FolderArtwork } from "../components/FolderArtwork";
 import { downloadContainer } from "../lib/zip";
 import { toTracks, usePlayer } from "../state/player";
 
@@ -186,6 +187,16 @@ export default function Workspace() {
           );
         })}
       </nav>
+
+      {/* Folder cover art — one artwork object per opened folder/playlist */}
+      {folderId && (
+        <FolderArtwork
+          folderId={folderId}
+          folderName={
+            data?.breadcrumbs[data.breadcrumbs.length - 1]?.name ?? "this folder"
+          }
+        />
+      )}
 
       {/* Toolbar */}
       <div className="mb-4 flex flex-wrap items-center gap-2">

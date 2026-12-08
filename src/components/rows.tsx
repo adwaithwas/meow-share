@@ -14,6 +14,7 @@ import type { FileDTO, FolderDTO } from "../lib/types";
 import { api } from "../lib/api";
 import { formatBytes, formatDate, formatDuration, isAudioMime } from "../lib/format";
 import { toTracks, usePlayer } from "../state/player";
+import { ArtworkImage } from "./share/ShareArtwork";
 
 function confirmError(err: unknown, fallback: string) {
   window.alert(err instanceof Error ? err.message : fallback);
@@ -57,8 +58,17 @@ export function FolderRow({
       className="group flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-3 py-2 transition-colors hover:border-zinc-800 hover:bg-zinc-900/60"
       onClick={() => navigate(`/folder/${folder.id}`)}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
-        <Folder className="size-4.5" />
+      <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-amber-500/10 text-amber-400">
+        {folder.artworkUrl ? (
+          <ArtworkImage
+            url={folder.artworkUrl}
+            seed={folder.name}
+            className="size-9 rounded-lg"
+            iconSize="size-4"
+          />
+        ) : (
+          <Folder className="size-4.5" />
+        )}
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-zinc-200">{folder.name}</p>

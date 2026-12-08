@@ -141,6 +141,23 @@ export const unlockSchema = z.object({
 
 export const sharePlaybackSchema = z.object({ fileId: id });
 
+// ---------------------------------------------------------------------------
+// Folder cover art
+// ---------------------------------------------------------------------------
+
+/** Presign request: the browser names the image type it is about to PUT. */
+export const artworkUploadSchema = z.object({
+  mime: z.string().min(1).max(255),
+});
+
+/**
+ * Confirm request: the byte count the browser actually uploaded. The server
+ * HEADs the object and fails closed when it is missing or a different size.
+ */
+export const artworkConfirmSchema = z.object({
+  size: z.number().int().positive(),
+});
+
 export const shareAuthorizeSchema = z
   .object({
     fileIds: z.array(id).max(2000).optional(),

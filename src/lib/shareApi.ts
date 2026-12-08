@@ -13,6 +13,8 @@ export interface ShareInfo {
   passwordRequired: boolean;
   unlocked: boolean;
   allowDownloads: boolean;
+  /** Signed cover-art URL of the shared root — present only when unlocked. */
+  artworkUrl?: string | null;
 }
 
 export interface ShareListFile {
@@ -28,6 +30,8 @@ export interface ShareListFolder {
   id: string;
   name: string;
   updatedAt: number;
+  /** Signed cover-art URL when this subfolder has artwork (null = none). */
+  artworkUrl?: string | null;
 }
 
 export interface ShareList {

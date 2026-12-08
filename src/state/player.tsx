@@ -15,6 +15,8 @@ export interface Track {
   title: string;
   name: string;
   durationMs?: number | null;
+  /** Containing folder — the bottom player shows this folder's cover art. */
+  folderId?: string | null;
 }
 
 interface PersistedPlayer {
@@ -409,12 +411,19 @@ export function usePlayer(): PlayerContextValue {
 
 /** Convert file DTOs into player tracks. */
 export function toTracks(
-  files: { id: string; title: string; name: string; durationMs?: number | null }[],
+  files: {
+    id: string;
+    title: string;
+    name: string;
+    durationMs?: number | null;
+    folderId?: string | null;
+  }[],
 ): Track[] {
   return files.map((f) => ({
     fileId: f.id,
     title: f.title,
     name: f.name,
     durationMs: f.durationMs ?? null,
+    folderId: f.folderId ?? null,
   }));
 }

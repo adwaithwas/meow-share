@@ -31,6 +31,7 @@ import {
   projects,
   uploadIntents,
 } from "../db/schema";
+import { storage, artworkKeyFor } from "./storage";
 
 export const FREE_TIER_STORAGE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB
 export const DEFAULT_STORAGE_CEILING_BYTES = 8 * 1024 * 1024 * 1024; // 8 GiB
@@ -58,7 +59,25 @@ export function toProjectDto(row: ProjectRow): ProjectDTO {
   };
 }
 
-export function toFolderDto(row: FolderRow, fileCount?: number): FolderDTO {
+/**
+ * Folder DTO. When the folder has cover art, a short-lived signed URL is
+ * attached (`artworkUrl`); a storage hiccup degrades to null because the
+ * field is cosmetic — listings must never fail over it. Never persists or
+ * returns provider-specific URLs beyond this short-lived signature.
+ */
+export async function toFolderDto(
+  ctx: Ctx,
+  row: FolderRow,
+  fileCount?: number,
+): Promise<FolderDTO> {
+  let artworkUrl: string | null = null;
+  if (row.artworkKey) {
+    try {
+      artworkUrl = await storage(ctx.env).createReadUrl(row.artworkKey);
+    } catch {
+      artworkUrl = null;
+    }
+  }
   return {
     id: row.id,
     name: row.name,
@@ -67,6 +86,7 @@ export function toFolderDto(row: FolderRow, fileCount?: number): FolderDTO {
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
     deletedAt: row.deletedAt?.getTime() ?? null,
+    artworkUrl,
     ...(fileCount !== undefined ? { fileCount } : {}),
   };
 }
@@ -436,7 +456,9 @@ export async function listContainer(
   return {
     project: project ? toProjectDto(project) : null,
     breadcrumbs,
-    folders: folderRows.map((r) => toFolderDto(r, counts.get(r.id) ?? 0)),
+    folders: await Promise.all(
+      folderRows.map((r) => toFolderDto(ctx, r, counts.get(r.id) ?? 0)),
+    ),
     files: fileRows.map((r) => toFileDto(r.file, r.durationMs)),
   };
 }
@@ -559,7 +581,7 @@ export async function searchWorkspace(
   }
 
   return {
-    folders: folderRows.map((r) => toFolderDto(r)),
+    folders: await Promise.all(folderRows.map((r) => toFolderDto(ctx, r))),
     files: fileRows.map((r) => toFileDto(r.file, r.durationMs)),
     locations,
   };
@@ -831,10 +853,8 @@ export async function restoreFile(ctx: Ctx, id: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 async function deleteObjects(ctx: Ctx, keys: string[]): Promise<void> {
-  // R2 delete accepts up to 1000 keys per call.
-  for (let i = 0; i < keys.length; i += 1000) {
-    await ctx.env.BUCKET.delete(keys.slice(i, i + 1000));
-  }
+  if (!keys.length) return;
+  await storage(ctx.env).deleteObjects(keys);
 }
 
 export async function purgeFile(ctx: Ctx, id: string): Promise<void> {
@@ -850,24 +870,33 @@ export async function purgeFolder(ctx: Ctx, id: string): Promise<void> {
     .select({ objectKey: files.objectKey })
     .from(files)
     .where(and(eq(files.ownerId, ctx.user.id), inArray(files.folderId, ids)));
-  await deleteObjects(
-    ctx,
-    fileRows.map((r) => r.objectKey),
-  );
+  // Cover art: one deterministic key per folder — derived rather than read so
+  // strays whose artwork_key is already null are cleaned up too.
+  const artKeys = ids.map((folderId) => artworkKeyFor(ctx.user.id, folderId));
+  await deleteObjects(ctx, [
+    ...fileRows.map((r) => r.objectKey),
+    ...artKeys,
+  ]);
   // Deleting the root cascades to descendant folders and their files.
   await ctx.db.delete(folders).where(eq(folders.id, row.id));
 }
 
 export async function purgeProject(ctx: Ctx, id: string): Promise<void> {
   const row = await getProjectRow(ctx, id, { allowDeleted: true });
-  const fileRows = await ctx.db
-    .select({ objectKey: files.objectKey })
-    .from(files)
-    .where(and(eq(files.ownerId, ctx.user.id), eq(files.projectId, row.id)));
-  await deleteObjects(
-    ctx,
-    fileRows.map((r) => r.objectKey),
-  );
+  const [fileRows, folderRows] = await Promise.all([
+    ctx.db
+      .select({ objectKey: files.objectKey })
+      .from(files)
+      .where(and(eq(files.ownerId, ctx.user.id), eq(files.projectId, row.id))),
+    ctx.db
+      .select({ id: folders.id })
+      .from(folders)
+      .where(and(eq(folders.ownerId, ctx.user.id), eq(folders.projectId, row.id))),
+  ]);
+  await deleteObjects(ctx, [
+    ...fileRows.map((r) => r.objectKey),
+    ...folderRows.map((r) => artworkKeyFor(ctx.user.id, r.id)),
+  ]);
   await ctx.db.delete(projects).where(eq(projects.id, row.id));
 }
 
@@ -916,7 +945,7 @@ export async function listTrash(ctx: Ctx): Promise<TrashResponse> {
 
   return {
     projects: projectRows.map(toProjectDto),
-    folders: folderRows.map((r) => toFolderDto(r)),
+    folders: await Promise.all(folderRows.map((r) => toFolderDto(ctx, r))),
     files: fileRows.map((r) => toFileDto(r.file, r.durationMs)),
   };
 }

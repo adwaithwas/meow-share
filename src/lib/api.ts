@@ -102,6 +102,22 @@ export const api = {
   deleteFolder: (id: string) =>
     request<{ ok: boolean }>("DELETE", `/api/folders/${id}`),
 
+  // folder cover art (one artwork object per folder, uploaded direct to storage)
+  folderArtwork: (id: string) =>
+    request<{ url: string | null }>("GET", `/api/folders/${id}/artwork`),
+  requestArtworkUpload: (id: string, mime: string) =>
+    request<{ uploadUrl: string; contentType: string; maxBytes: number }>(
+      "POST",
+      `/api/folders/${id}/artwork`,
+      { mime },
+    ),
+  confirmArtwork: (id: string, size: number) =>
+    request<{ url: string }>("POST", `/api/folders/${id}/artwork/confirm`, {
+      size,
+    }),
+  removeArtwork: (id: string) =>
+    request<{ ok: boolean }>("DELETE", `/api/folders/${id}/artwork`),
+
   // folder sharing (owner)
   getShare: (folderId: string) =>
     request<{ share: ShareDto | null; url: string | null }>(

@@ -24,7 +24,7 @@ import { isAudioMime } from "../lib/format";
 import { downloadZip } from "../lib/zip";
 import { SharePlayerProvider, toShareTracks, useSharePlayer } from "../state/sharePlayer";
 import { PasswordGate } from "../components/share/PasswordGate";
-import { ShareArtwork } from "../components/share/ShareArtwork";
+import { ArtworkImage, ShareArtwork } from "../components/share/ShareArtwork";
 import { SharePlayerBar } from "../components/share/SharePlayerBar";
 import { ShareTrackList } from "../components/share/ShareTrackList";
 
@@ -314,6 +314,11 @@ function ShareView({
   const files = list?.files ?? [];
   const audioTracks = toShareTracks(files.filter((f) => isAudioMime(f.mime)));
   const allowDownloads = info.allowDownloads;
+  // Cover art of the folder being browsed: root art from the share info,
+  // subfolder art from the listing — the player shows the same tile.
+  const currentArtwork = path.length
+    ? (path[path.length - 1].artworkUrl ?? null)
+    : (info.artworkUrl ?? null);
 
   return (
     <div className="flex min-h-screen flex-col bg-zinc-950">
@@ -344,7 +349,8 @@ function ShareView({
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-44 pt-8 sm:px-6">
         {/* Hero */}
         <section className="mb-8 flex flex-col items-start gap-5 sm:flex-row sm:items-end">
-          <ShareArtwork
+          <ArtworkImage
+            url={info.artworkUrl}
             seed={info.folder.name}
             className="size-28 shrink-0 rounded-2xl shadow-2xl shadow-black/50 sm:size-36"
             iconSize="size-12"
@@ -447,7 +453,7 @@ function ShareView({
         )}
       </main>
 
-      <SharePlayerBar />
+      <SharePlayerBar artworkUrl={currentArtwork} />
     </div>
   );
 }

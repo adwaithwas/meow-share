@@ -159,6 +159,13 @@ export const folders = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    /**
+     * One stable object key for the folder/playlist cover art (NULL = none).
+     * Only the provider-neutral key is stored — the bytes live in whichever
+     * storage provider `STORAGE_PROVIDER` selects, at a deterministic path
+     * (`users/<owner>/artwork/<folder>`), so replaces overwrite in place.
+     */
+    artworkKey: text("artwork_key"),
   },
   (table) => [
     index("folders_container_idx").on(

@@ -21,6 +21,8 @@ export function friendlyShareError(code: string, fallback?: string): string {
       return "Sharing is turned off for this folder.";
     case "R2_NOT_CONFIGURED":
       return "File storage isn’t configured on the server yet — uploads are unavailable until R2 is set up.";
+    case "STORAGE_NOT_CONFIGURED":
+      return "File storage isn’t configured on the server yet — uploads are unavailable until storage is set up.";
     case "SHARE_KEY_MISSING":
       return "Share-link encryption isn’t configured on the server — set SHARE_TOKEN_KEY to enable sharing.";
     case "NETWORK":

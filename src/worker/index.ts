@@ -17,6 +17,12 @@ import {
   updateProjectHandler,
 } from "./routes/projects";
 import {
+  confirmArtworkHandler,
+  createArtworkUploadHandler,
+  deleteArtworkHandler,
+  getArtworkHandler,
+} from "./routes/artwork";
+import {
   deleteFileHandler,
   listHandler,
   purgeHandler,
@@ -74,6 +80,12 @@ router.delete("/api/projects/:id", true, deleteProjectHandler);
 router.post("/api/folders", true, createFolderHandler);
 router.patch("/api/folders/:id", true, updateFolderHandler);
 router.delete("/api/folders/:id", true, deleteFolderHandler);
+
+// Folder cover art (one artwork object per folder, direct-to-storage upload)
+router.get("/api/folders/:id/artwork", true, getArtworkHandler);
+router.post("/api/folders/:id/artwork", true, createArtworkUploadHandler);
+router.post("/api/folders/:id/artwork/confirm", true, confirmArtworkHandler);
+router.delete("/api/folders/:id/artwork", true, deleteArtworkHandler);
 
 // Folder sharing — owner management (session required)
 router.get("/api/folders/:id/share", true, getShareHandler);

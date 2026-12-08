@@ -156,7 +156,9 @@ export const createFolderHandler: Handler = async (ctx, request) => {
     }
   }
 
-  const payload: Record<string, unknown> = { folder: toFolderDto(row, 0) };
+  const payload: Record<string, unknown> = {
+    folder: await toFolderDto(ctx, row, 0),
+  };
   if (share) payload.share = share;
   return json(payload, { status: 201 });
 };
@@ -178,7 +180,7 @@ export const updateFolderHandler: Handler = async (ctx, request, params) => {
       .set(updates)
       .where(eq(folders.id, row.id))
       .returning();
-    return json({ folder: toFolderDto(updated) });
+    return json({ folder: await toFolderDto(ctx, updated) });
   }
 
   const newParentId = body.folderId ?? null;
@@ -251,7 +253,7 @@ export const updateFolderHandler: Handler = async (ctx, request, params) => {
     if (targetParentId) await touchFolder(ctx, targetParentId);
     if (oldParentId) await touchFolder(ctx, oldParentId);
   }
-  return json({ folder: toFolderDto(updated) });
+  return json({ folder: await toFolderDto(ctx, updated) });
 };
 
 export const deleteFolderHandler: Handler = async (ctx, _request, params) => {

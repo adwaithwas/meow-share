@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import {
   ListMusic,
   Pause,
@@ -14,14 +14,19 @@ import {
 } from "lucide-react";
 import { useSharePlayer } from "../../state/sharePlayer";
 import { formatClock } from "../../lib/format";
-import { ShareArtwork } from "./ShareArtwork";
+import { ArtworkImage } from "./ShareArtwork";
 
 /**
  * Public visitor player. Separate from the owner PlayerBar: shuffle/repeat/
  * queue controls, share-token playback, and a queue panel. Desktop shows a
  * single row; mobile stacks seek above the transport controls.
  */
-export function SharePlayerBar() {
+export function SharePlayerBar({
+  artworkUrl = null,
+}: {
+  /** Cover art of the folder currently being browsed (null = gradient). */
+  artworkUrl?: string | null;
+}) {
   const player = useSharePlayer();
   const [queueOpen, setQueueOpen] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -89,7 +94,8 @@ export function SharePlayerBar() {
       <div className="flex items-center gap-3 px-4 py-2.5 sm:gap-4">
         {/* Track info */}
         <div className="flex min-w-0 flex-1 items-center gap-3 sm:w-56 sm:flex-none">
-          <ShareArtwork
+          <ArtworkImage
+            url={artworkUrl}
             seed={current.title || current.name}
             className="size-10 shrink-0 rounded-lg"
             iconSize="size-4"
@@ -238,13 +244,12 @@ export function SharePlayerBar() {
                 setVolume(Number(e.target.value));
               }}
               aria-label="Volume"
-              className="h-1 w-24 cursor-pointer"
-              style={{
-                background: `linear-gradient(to right, #8b5cf6 ${
-                  (muted ? 0 : volume) * 100
-                }%, #3f3f46 ${(muted ? 0 : volume) * 100}%)`,
-                borderRadius: "9999px",
-              }}
+              className="player-range w-24"
+              style={
+                {
+                  "--fill": `${(muted ? 0 : volume) * 100}%`,
+                } as CSSProperties
+              }
             />
           </div>
 
@@ -295,13 +300,8 @@ function SeekSlider({
       value={Math.min(position, duration || position)}
       onChange={(e) => onSeek(Number(e.target.value))}
       aria-label="Seek"
-      className="h-1 flex-1 cursor-pointer"
-      style={{
-        background: `linear-gradient(to right, #8b5cf6 ${progress * 100}%, #3f3f46 ${
-          progress * 100
-        }%)`,
-        borderRadius: "9999px",
-      }}
+      className="player-range flex-1"
+      style={{ "--fill": `${progress * 100}%` } as CSSProperties}
     />
   );
 }

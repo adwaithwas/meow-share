@@ -36,6 +36,69 @@ input[type="range"] {
   @apply accent-violet-500;
 }
 
+/*
+ * Bottom-player sliders (seek + volume). The old 4px-high track clipped the
+ * native thumb (most visible in Firefox). The thumb now lives in a taller
+ * box, the 4px track is drawn by the engine pseudo-elements, and the fill
+ * percentage rides on --fill so the violet progress bar keeps working.
+ */
+input[type="range"].player-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"].player-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #8b5cf6 var(--fill, 0%),
+    #3f3f46 var(--fill, 0%)
+  );
+}
+input[type="range"].player-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px; /* centre the 12px thumb on the 4px track */
+  border: none;
+  border-radius: 9999px;
+  background: #fafafa;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+input[type="range"].player-range:focus-visible {
+  outline: none;
+}
+input[type="range"].player-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 2px;
+}
+input[type="range"].player-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #8b5cf6 var(--fill, 0%),
+    #3f3f46 var(--fill, 0%)
+  );
+}
+input[type="range"].player-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 9999px;
+  background: #fafafa;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+input[type="range"].player-range:focus-visible::-moz-range-thumb {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 2px;
+}
+
 @keyframes meow-fade-in {
   from {
     opacity: 0;

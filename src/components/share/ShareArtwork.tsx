@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Music } from "lucide-react";
 
 /**
@@ -54,5 +55,37 @@ export function ShareArtwork({
       />
       <Music className={`relative ${iconSize} text-white/90 drop-shadow`} />
     </span>
+  );
+}
+
+/**
+ * Uploaded cover art with the deterministic gradient as fallback: no URL,
+ * a failed load, or a removed artwork all land on the same default tile.
+ */
+export function ArtworkImage({
+  url,
+  seed,
+  className = "",
+  iconSize = "size-10",
+}: {
+  url?: string | null;
+  seed: string;
+  className?: string;
+  iconSize?: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const src = url && url !== failedSrc ? url : null;
+  if (!src) {
+    return (
+      <ShareArtwork seed={seed} className={className} iconSize={iconSize} />
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      className={`object-cover ${className}`}
+      onError={() => setFailedSrc(src)}
+    />
   );
 }

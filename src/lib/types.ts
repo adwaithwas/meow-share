@@ -29,6 +29,8 @@ export interface FolderDTO {
   updatedAt: number;
   deletedAt: number | null;
   fileCount?: number;
+  /** Short-lived signed URL of the folder's single cover art (null = none). */
+  artworkUrl?: string | null;
 }
 
 export interface FileDTO {

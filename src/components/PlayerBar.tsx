@@ -1,6 +1,9 @@
+import type { CSSProperties } from "react";
 import { Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
 import { usePlayer } from "../state/player";
 import { formatClock } from "../lib/format";
+import { useFolderArtwork } from "../lib/artwork";
+import { ArtworkImage } from "./share/ShareArtwork";
 
 export function PlayerBar() {
   const {
@@ -18,6 +21,8 @@ export function PlayerBar() {
     setVolume,
   } = usePlayer();
 
+  const artworkUrl = useFolderArtwork(current?.folderId);
+
   if (!current) return null;
 
   const effectiveDuration =
@@ -27,14 +32,22 @@ export function PlayerBar() {
   return (
     <div className="z-30 shrink-0 border-t border-zinc-800 bg-zinc-950/95 px-4 py-2.5 backdrop-blur">
       <div className="flex items-center gap-4">
-        {/* Track info */}
-        <div className="w-52 min-w-0">
-          <p className="truncate text-sm font-medium text-zinc-100" title={current.title}>
-            {current.title}
-          </p>
-          <p className="truncate text-xs text-zinc-500">
-            {loading ? "Loading…" : error ? error : current.name}
-          </p>
+        {/* Track info + folder artwork */}
+        <div className="flex w-52 min-w-0 items-center gap-3">
+          <ArtworkImage
+            url={artworkUrl}
+            seed={current.title || current.name}
+            className="size-10 shrink-0 rounded-lg"
+            iconSize="size-4"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-zinc-100" title={current.title}>
+              {current.title}
+            </p>
+            <p className="truncate text-xs text-zinc-500">
+              {loading ? "Loading…" : error ? error : current.name}
+            </p>
+          </div>
         </div>
 
         {/* Transport + seek */}
@@ -79,11 +92,8 @@ export function PlayerBar() {
               value={Math.min(position, effectiveDuration || position)}
               onChange={(e) => seek(Number(e.target.value))}
               aria-label="Seek"
-              className="h-1 flex-1 cursor-pointer"
-              style={{
-                background: `linear-gradient(to right, #8b5cf6 ${progress * 100}%, #3f3f46 ${progress * 100}%)`,
-                borderRadius: "9999px",
-              }}
+              className="player-range flex-1"
+              style={{ "--fill": `${progress * 100}%` } as CSSProperties}
             />
             <span className="w-10 text-[11px] tabular-nums text-zinc-500">
               {formatClock(effectiveDuration)}
@@ -102,11 +112,8 @@ export function PlayerBar() {
             value={volume}
             onChange={(e) => setVolume(Number(e.target.value))}
             aria-label="Volume"
-            className="h-1 flex-1 cursor-pointer"
-            style={{
-              background: `linear-gradient(to right, #8b5cf6 ${volume * 100}%, #3f3f46 ${volume * 100}%)`,
-              borderRadius: "9999px",
-            }}
+            className="player-range flex-1"
+            style={{ "--fill": `${volume * 100}%` } as CSSProperties}
           />
         </div>
       </div>

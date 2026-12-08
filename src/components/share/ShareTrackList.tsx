@@ -9,7 +9,7 @@ import {
 import type { ShareListFolder, ShareListFile } from "../../lib/shareApi";
 import { formatDuration, isAudioMime } from "../../lib/format";
 import { useSharePlayer, type ShareTrack } from "../../state/sharePlayer";
-import { ShareArtwork } from "./ShareArtwork";
+import { ArtworkImage, ShareArtwork } from "./ShareArtwork";
 
 /**
  * One level of the shared tree: subfolders first, then a numbered track
@@ -74,9 +74,18 @@ export function ShareTrackList({
                   onClick={() => onOpenFolder(folder)}
                   className="group flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2 text-left transition-colors hover:border-zinc-800 hover:bg-zinc-900/60"
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
-                    <FolderIcon className="size-4.5" />
-                  </span>
+                  {folder.artworkUrl ? (
+                    <ArtworkImage
+                      url={folder.artworkUrl}
+                      seed={folder.name}
+                      className="size-9 shrink-0 rounded-lg"
+                      iconSize="size-4"
+                    />
+                  ) : (
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
+                      <FolderIcon className="size-4.5" />
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-200">
                     {folder.name}
                   </span>

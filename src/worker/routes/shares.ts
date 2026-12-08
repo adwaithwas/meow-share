@@ -10,7 +10,7 @@ import {
   shareSessions,
 } from "../db/schema";
 import { json, type BareHandler, type Handler } from "../router";
-import { GET_EXPIRY_SECONDS, R2Service } from "../services/r2";
+import { GET_EXPIRY_SECONDS, storage } from "../services/storage";
 import {
   checkRateLimit,
   clientIp,
@@ -384,13 +384,22 @@ export const shareInfoHandler: BareHandler = async (ctx, _request, params) => {
   if (!folder) throw notFound("Share not found.");
   const owner = await ownerIdentity(ctx);
   const isOwner = Boolean(owner && owner.id === share.ownerId);
-  return json({
+  const unlocked =
+    !share.passwordHash || isOwner || (await hasReadAccess(ctx, share));
+  const response: Record<string, unknown> = {
     folder: { id: folder.id, name: folder.name },
     passwordRequired: Boolean(share.passwordHash) && !isOwner,
-    unlocked:
-      !share.passwordHash || isOwner || (await hasReadAccess(ctx, share)),
+    unlocked,
     allowDownloads: share.allowDownloads,
-  });
+  };
+  // Cover art is part of the share payload, but only once the visitor is
+  // actually allowed to see the folder — a locked share leaks nothing.
+  if (unlocked) {
+    response.artworkUrl = folder.artworkKey
+      ? await storage(ctx.env).createReadUrl(folder.artworkKey)
+      : null;
+  }
+  return json(response);
 };
 
 export const shareUnlockHandler: BareHandler = async (
@@ -487,13 +496,18 @@ export const shareListHandler: BareHandler = async (ctx, _request, params) => {
   const byName = (a: { name: string }, b: { name: string }) =>
     a.name.localeCompare(b.name);
   return json({
-    folders: childFolders
-      .map((f) => ({
-        id: f.id,
-        name: f.name,
-        updatedAt: f.updatedAt.getTime(),
-      }))
-      .sort(byName),
+    folders: (
+      await Promise.all(
+        childFolders.map(async (f) => ({
+          id: f.id,
+          name: f.name,
+          updatedAt: f.updatedAt.getTime(),
+          artworkUrl: f.artworkKey
+            ? await storage(ctx.env).createReadUrl(f.artworkKey)
+            : null,
+        })),
+      )
+    ).sort(byName),
     files: childFiles
       .map(({ file, durationMs }) => ({
         id: file.id,
@@ -516,8 +530,7 @@ export const sharePlaybackHandler: BareHandler = async (
   const share = await resolveShare(ctx, params.token);
   await requireReadAccess(ctx, share);
   const file = await sharedFile(ctx, share, body.fileId);
-  const r2 = new R2Service(ctx.env);
-  const url = await r2.presignGet(file.objectKey);
+  const url = await storage(ctx.env).createReadUrl(file.objectKey);
   return json({
     url,
     expiresAt: Date.now() + GET_EXPIRY_SECONDS * 1000,
@@ -539,10 +552,9 @@ export const shareStreamHandler: BareHandler = async (
     );
   }
   const file = await sharedFile(ctx, share, params.fileId);
-  const r2 = new R2Service(ctx.env);
   const url = wantDownload
-    ? await r2.presignGet(file.objectKey, file.name)
-    : await r2.presignGet(file.objectKey);
+    ? await storage(ctx.env).createReadUrl(file.objectKey, file.name)
+    : await storage(ctx.env).createReadUrl(file.objectKey);
   return new Response(null, {
     status: 302,
     headers: { location: url, "cache-control": "no-store" },
@@ -621,14 +633,14 @@ export const shareAuthorizeHandler: BareHandler = async (
     );
   const fIdx = new Map(folderRows.map((f) => [f.id, f]));
   const taken = new Set<string>();
-  const r2 = new R2Service(ctx.env);
+  const store = storage(ctx.env);
 
   const entries: AuthorizedDownload[] = [];
   const BATCH = 50;
   for (let i = 0; i < selected.length; i += BATCH) {
     const batch = selected.slice(i, i + BATCH);
     const signed = await Promise.all(
-      batch.map((file) => r2.presignGet(file.objectKey)),
+      batch.map((file) => store.createReadUrl(file.objectKey)),
     );
     for (let j = 0; j < batch.length; j++) {
       const file = batch[j];

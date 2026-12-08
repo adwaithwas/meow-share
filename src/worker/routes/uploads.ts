@@ -19,10 +19,9 @@ import {
   GET_EXPIRY_SECONDS,
   MULTIPART_THRESHOLD,
   PART_SIZE,
-  R2Service,
-  headObject,
+  storage,
   type PresignedPart,
-} from "../services/r2";
+} from "../services/storage";
 import {
   authorizeDownloadsSchema,
   completeSchema,
@@ -76,7 +75,7 @@ async function intentResponse(
   ctx: Ctx,
   row: IntentRow,
 ): Promise<UploadIntentResponse> {
-  const r2 = new R2Service(ctx.env);
+  const store = storage(ctx.env);
   const partCount = Math.max(1, Math.ceil(row.expectedSize / PART_SIZE));
   const base = {
     uploadId: row.id,
@@ -89,7 +88,7 @@ async function intentResponse(
   if (row.mode === "single") {
     return {
       ...base,
-      putUrl: await r2.presignPut(row.objectKey, row.mime),
+      putUrl: await store.createUploadUrl(row.objectKey, row.mime),
     };
   }
   return {
@@ -98,31 +97,27 @@ async function intentResponse(
   };
 }
 
-/** Best-effort cleanup of R2 state for an intent, then mark it aborted. */
+/** Best-effort cleanup of storage state for an intent, then mark it aborted. */
 async function abortIntentInternal(
   ctx: Ctx,
   row: IntentRow,
 ): Promise<void> {
   if (row.mode === "multipart" && row.multipartId) {
     try {
-      const r2 = new R2Service(ctx.env);
-      await r2.abortMultipart(row.objectKey, row.multipartId);
+      await storage(ctx.env).abortMultipartUpload(
+        row.objectKey,
+        row.multipartId,
+      );
     } catch (err) {
       console.error("Intent cleanup failed:", err);
     }
   } else if (row.mode === "single") {
-    // Browser PUTs go to real R2 (presigned), the binding is a separate
-    // store in local dev — clear both, best-effort each.
+    // Browser PUTs go to the provider directly (presigned); in local dev the
+    // binding is a separate store — providers clear both, best-effort each.
     try {
-      const r2 = new R2Service(ctx.env);
-      await r2.deleteObject(row.objectKey);
+      await storage(ctx.env).deleteObject(row.objectKey);
     } catch (err) {
-      console.error("Intent cleanup S3 delete failed:", err);
-    }
-    try {
-      await ctx.env.BUCKET.delete(row.objectKey);
-    } catch (err) {
-      console.error("Intent cleanup binding delete failed:", err);
+      console.error("Intent cleanup delete failed:", err);
     }
   }
   await ctx.db
@@ -195,10 +190,10 @@ export const createIntentHandler: Handler = async (ctx, request) => {
 
   const objectKey = objectKeyFor(ctx.user.id, body.uploadId, name);
   const mode = size > MULTIPART_THRESHOLD ? "multipart" : "single";
-  const r2 = new R2Service(ctx.env);
+  const store = storage(ctx.env);
   let multipartId: string | null = null;
   if (mode === "multipart") {
-    multipartId = await r2.createMultipart(objectKey, mime);
+    multipartId = await store.createMultipartUpload(objectKey, mime);
   }
 
   const now = Date.now();
@@ -237,11 +232,11 @@ export const partsHandler: Handler = async (ctx, request, params) => {
   if (intent.expiresAt.getTime() <= Date.now()) {
     throw conflict("Upload expired; start a new upload.", "UPLOAD_EXPIRED");
   }
-  const r2 = new R2Service(ctx.env);
+  const store = storage(ctx.env);
   const urls: Record<number, string> = {};
   for (const partNumber of body.partNumbers) {
     if (partNumber in urls) continue;
-    urls[partNumber] = await r2.presignPart(
+    urls[partNumber] = await store.createPartUrl(
       intent.objectKey,
       intent.multipartId,
       partNumber,
@@ -287,8 +282,9 @@ export const completeHandler: Handler = async (ctx, request, params) => {
   // The target container must still be live at completion time.
   const target = await resolveTarget(ctx, intent.projectId, intent.folderId);
 
+  const store = storage(ctx.env);
   if (intent.mode === "single") {
-    await headObject(ctx.env, intent.objectKey, intent.expectedSize);
+    await store.verifyObject(intent.objectKey, intent.expectedSize);
   } else {
     if (!intent.multipartId) {
       throw conflict("Upload state inconsistent.", "UPLOAD_STATE");
@@ -300,9 +296,12 @@ export const completeHandler: Handler = async (ctx, request, params) => {
       partNumber: p.partNumber,
       etag: p.etag,
     }));
-    const r2 = new R2Service(ctx.env);
-    await r2.completeMultipart(intent.objectKey, intent.multipartId, partList);
-    await headObject(ctx.env, intent.objectKey, intent.expectedSize);
+    await store.completeMultipartUpload(
+      intent.objectKey,
+      intent.multipartId,
+      partList,
+    );
+    await store.verifyObject(intent.objectKey, intent.expectedSize);
   }
 
   // The unique upload_id index makes this race-safe under retries.
@@ -389,8 +388,7 @@ export const abortHandler: Handler = async (ctx, _request, params) => {
 
 export const playbackHandler: Handler = async (ctx, _request, params) => {
   const row = await getFileRow(ctx, params.id);
-  const r2 = new R2Service(ctx.env);
-  const url = await r2.presignGet(row.objectKey);
+  const url = await storage(ctx.env).createReadUrl(row.objectKey);
   return json({ url, expiresAt: Date.now() + GET_EXPIRY_SECONDS * 1000 });
 };
 
@@ -402,8 +400,7 @@ export const streamHandler: Handler = async (ctx, request, params) => {
   const row = await getFileRow(ctx, params.id);
   const sp = new URL(request.url).searchParams;
   const download = sp.get("download");
-  const r2 = new R2Service(ctx.env);
-  const signed = await r2.presignGet(
+  const signed = await storage(ctx.env).createReadUrl(
     row.objectKey,
     download !== null && download !== "0" ? row.name : undefined,
   );
@@ -514,7 +511,7 @@ export const authorizeDownloadsHandler: Handler = async (ctx, request) => {
 
   const fIdx = await folderIndex(ctx);
   const taken = new Set<string>();
-  const r2 = new R2Service(ctx.env);
+  const store = storage(ctx.env);
 
   // Sign in batches so we never hold thousands of crypto ops in parallel.
   const entries: AuthorizedDownload[] = [];
@@ -522,7 +519,7 @@ export const authorizeDownloadsHandler: Handler = async (ctx, request) => {
   for (let i = 0; i < selected.length; i += BATCH) {
     const batch = selected.slice(i, i + BATCH);
     const signed = await Promise.all(
-      batch.map((file) => r2.presignGet(file.objectKey)),
+      batch.map((file) => store.createReadUrl(file.objectKey)),
     );
     for (let j = 0; j < batch.length; j++) {
       const file = batch[j];

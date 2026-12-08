@@ -31,4 +31,20 @@ export interface WorkerEnv extends Env {
    * = new shares cannot be enabled; existing ciphertext decrypts to null.
    */
   SHARE_TOKEN_KEY?: string;
+  /**
+   * Storage backend: "supabase" (Supabase Storage S3 API) or "r2"
+   * (Cloudflare R2, the default when unset). File metadata in D1 is
+   * provider-independent — switching only changes configuration.
+   */
+  STORAGE_PROVIDER?: string;
+  /** Supabase S3 endpoint, e.g. https://<project-ref>.storage.supabase.co/storage/v1/s3 */
+  SUPABASE_S3_ENDPOINT?: string;
+  /** Supabase S3 region as shown in Storage settings (signature must match). */
+  SUPABASE_S3_REGION?: string;
+  /** Private bucket created for audio uploads. */
+  SUPABASE_S3_BUCKET?: string;
+  /** S3 access key id (Storage -> Settings -> S3 API). */
+  SUPABASE_S3_ACCESS_KEY_ID?: string;
+  /** S3 secret access key (Storage -> Settings -> S3 API). */
+  SUPABASE_S3_SECRET_ACCESS_KEY?: string;
 }
